@@ -56,3 +56,5 @@ uv run --no-project --python 3.13 --with-requirements requirements-test.txt pyth
 ```
 
 事件校验使用随仓库发布的 `protocol/v1/event.schema.json`。
+
+开发和提交改动前，请阅读[采集器协作规范](CONTRIBUTING.md)。
