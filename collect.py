@@ -48,14 +48,18 @@ def scan(db, sessions, skills, persistent=(), paths=None):
     for path in sessions.rglob("*.jsonl") if paths is None else paths:
         try:
             stat = path.stat()
-            if stat.st_mtime < since or path.is_symlink():
+            # Windows may keep the old mtime until the writer closes the log.
+            # There, apply the cutoff to individual records even during startup.
+            if sys.platform != "win32" and stat.st_mtime < since:
+                continue
+            if not stat.st_size or path.is_symlink():
                 continue
             key = anonymous(secret, "file", path.name)
+            old = db.execute("SELECT pos,state FROM files WHERE id=?", (key,)).fetchone()
+            if old and old[0] == stat.st_size:
+                continue
             with db, path.open("rb") as stream:
-                old = db.execute("SELECT pos,state FROM files WHERE id=?", (key,)).fetchone()
-                pos, state = (old[0], json.loads(old[1])) if old and old[0] <= stat.st_size else (0, {})
-                if pos == stat.st_size:
-                    continue
+                pos, state = (old[0], json.loads(old[1])) if old and old[0] < stat.st_size else (0, {})
                 stream.seek(pos)
                 while pos < stat.st_size:
                     line = stream.readline()
