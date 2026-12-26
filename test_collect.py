@@ -338,6 +338,41 @@ def test_changed_files_only(log):
     assert db.execute("SELECT count(*) FROM files").fetchone() == (2,)
 
 
+@pytest.mark.parametrize("startup", [False, True], ids=["notification", "startup"])
+def test_new_turn_in_session_with_stale_mtime(log, startup, monkeypatch):
+    import sys
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    path = log.parent / "queue.db"
+    db = database(path)
+    # A Windows writer can append new records without advancing the file timestamp.
+    history = log.read_text().replace("2035-", "2020-")
+    log.write_text(history + turn(2, message("private"))[:-1])
+    old = datetime(2020, 1, 1, tzinfo=UTC).timestamp()
+    os.utime(log, (old, old))
+    paths = None if startup else {log}
+    scan(db, log.parent, {}, paths=paths)
+    assert not db.execute("SELECT * FROM queue").fetchall()
+
+    with log.open("a") as stream:
+        stream.write("\n")
+    os.utime(log, (old, old))
+    scan(db, log.parent, {}, paths=paths)
+    rows = [json.loads(body) for (body,) in db.execute("SELECT body FROM queue")]
+    assert [row["event_type"] for row in rows] == ["turn.completed"]
+    assert "private" not in str(rows)
+
+    # Remove the sent event so a duplicate cannot be hidden by INSERT OR IGNORE.
+    with db:
+        db.execute("DELETE FROM queue")
+    db.close()
+    db = database(path)
+    scan(db, log.parent, {})
+    scan(db, log.parent, {}, paths={log})
+    assert not db.execute("SELECT * FROM queue").fetchall()
+    db.close()
+
+
 def test_idle_retries_without_rescanning(tmp_path, monkeypatch):
     import collect
     from unittest.mock import Mock
@@ -377,6 +412,9 @@ def test_open_session_writes(tmp_path):
             for _ in range(2):
                 stream.write("line\n")
                 stream.flush()
+                if os.name == "nt":
+                    # ReadDirectoryChangesW can defer notifications for cached writes.
+                    os.fsync(stream.fileno())
                 assert path in watcher.wait(3, 0.05)
             folder = tmp_path / "tomorrow"
             folder.mkdir()
