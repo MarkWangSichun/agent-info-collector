@@ -18,7 +18,7 @@ uv run --no-project --python 3.13 --with-requirements requirements-test.txt pyth
 | `quality.py` | 同一命令重跑取最后一次结果，跳过、中断或证据不足时避免误判通过 |
 | `collect.py` | 末行补全后只采集一次，重启不重复入队，区分发送成功、暂时失败和明确拒收 |
 | `account.py` | 授权失效时保留待传事件，切换账号后隔离队列 |
-| `agent.py`、`install.sh` | 验证重复安装保留配置、启动和移除行为，注明实际验证的平台 |
+| `agent.py`、`install.sh`、`install.ps1` | 验证重复安装保留配置、启动和移除行为，注明实际验证的平台 |
 
 手动验证时注意，`bash install.sh` 会安装并启动登录任务，`collect.py --once` 会读取真实会话并尝试上报。需要验证这些行为时，使用隔离的测试环境和测试账号。
 

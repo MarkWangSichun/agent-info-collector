@@ -23,7 +23,9 @@ $name = 'local.skill-collector-' + $user.User.Value
 $existing = Get-ScheduledTask -TaskPath '\' | Where-Object TaskName -eq $name
 if ($existing) {
     Stop-ScheduledTask -InputObject $existing
-    Unregister-ScheduledTask -InputObject $existing -Confirm:$false
+    if ($env:COLLECT_ACTION -eq 'remove') {
+        Unregister-ScheduledTask -InputObject $existing -Confirm:$false
+    }
 }
 if ($env:COLLECT_ACTION -eq 'install') {
     $action = New-ScheduledTaskAction -Execute $env:COLLECT_EXE -Argument ('"' + $env:COLLECT_SCRIPT + '"')
@@ -32,8 +34,16 @@ if ($env:COLLECT_ACTION -eq 'install') {
     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
         -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew `
         -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
-    Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Principal $principal -Settings $settings
+    Register-ScheduledTask -Force -TaskName $name -Action $action -Trigger $trigger -Principal $principal -Settings $settings
     Start-ScheduledTask -TaskName $name
+    for ($attempt = 0; $attempt -lt 15; $attempt++) {
+        Start-Sleep -Seconds 1
+        if ((Get-ScheduledTask -TaskPath '\' -TaskName $name).State -eq 'Running') {
+            Write-Output 'state = running'
+            return
+        }
+    }
+    throw 'Task failed to start. Check ~/.codex/skill-collector/collector.log and Task Scheduler.'
 }
 """
     subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],

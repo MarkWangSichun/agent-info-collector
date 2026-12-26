@@ -1,0 +1,17 @@
+name: Windows collector
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements-test.txt
+      - run: python -m pytest -q
+      - name: Exercise Windows PowerShell installation and Task Scheduler with a fake collector
+        shell: powershell
+        run: .\test_install.ps1

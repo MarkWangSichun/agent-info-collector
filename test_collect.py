@@ -241,3 +241,61 @@ def test_example_endpoint_rejected_before_login(tmp_path, monkeypatch, capsys):
         collect.main()
     assert error.value.code == 2
     assert "示例域名" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("previous,option,expected", [
+    (None, "--ensure-login", True),
+    ("https://old.example.org/api/v1/events", "--ensure-login", True),
+    ("https://test.example.org/api/v1/events", "--ensure-login", False),
+    ("https://test.example.org/api/v1/events", "--login", True),
+])
+def test_installer_pairing(tmp_path, monkeypatch, previous, option, expected):
+    import sys
+    import collect
+
+    endpoint = "https://test.example.org/api/v1/events"
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps({"endpoint": endpoint}), encoding="utf-8-sig")
+    if previous:
+        (tmp_path / "device.json").write_text(json.dumps({"endpoint": previous, "account": "a" * 32}))
+    monkeypatch.setattr(collect, "HOME", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["collect.py", option, "--config", str(config)])
+    calls = []
+    monkeypatch.setattr(collect, "pair", lambda home, url, client: calls.append((home, url)))
+    collect.main()
+    assert calls == ([(tmp_path, endpoint)] if expected else [])
+
+
+@pytest.mark.parametrize("starts", [True, False])
+def test_windows_wait_ready(tmp_path, monkeypatch, capsys, starts):
+    import sys
+    import collect
+
+    config = tmp_path / "config.json"
+    endpoint = "https://test.example.org/api/v1/events"
+    config.write_text(json.dumps({"endpoint": endpoint}))
+    (tmp_path / "device.json").write_text(json.dumps({"endpoint": endpoint, "account": "a" * 32}))
+    state = tmp_path / ("a" * 32 + ".db")
+    monkeypatch.setattr(collect, "HOME", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["collect.py", "--wait-ready", "--config", str(config)])
+    monkeypatch.setattr(collect, "check_device", lambda *_: None)
+    monkeypatch.setattr(collect.time, "sleep", lambda _: database(state).close() if starts else None)
+    if starts:
+        collect.main()
+        assert "pending, rejected: (0, 0)" in capsys.readouterr().out
+    else:
+        with pytest.raises(SystemExit, match="Queue not initialized"):
+            collect.main()
+        assert not state.exists()
+
+
+def test_powershell_wrapper():
+    from parse_events import command_paths
+
+    path = r"C:\Users\测试 用户\.codex\skills\demo\SKILL.md"
+    shell = r'"C:\Program Files\PowerShell\7\pwsh.exe" -NoProfile -Command '
+    read = f"Get-Content -Raw -LiteralPath '{path}'"
+    assert list(command_paths(shell + f'"{read}"')) == [path]
+    assert list(command_paths("powershell.exe -c " + read)) == [path]
+    assert not list(command_paths(shell + f'"{read} | Out-Null"'))
+    assert not list(command_paths('echo ' + read))

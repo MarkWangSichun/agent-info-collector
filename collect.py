@@ -105,8 +105,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--once", action="store_true")
-    parser.add_argument("--login", action="store_true")
+    login = parser.add_mutually_exclusive_group()
+    login.add_argument("--login", action="store_true")
+    login.add_argument("--ensure-login", action="store_true")
     parser.add_argument("--status", action="store_true")
+    parser.add_argument("--wait-ready", action="store_true", help="wait for the background queue and show status")
     parser.add_argument("--config", type=Path, default=HERE / "config.json")
     args = parser.parse_args()
     os.umask(0o077)
@@ -124,7 +127,9 @@ def main():
         parser.error("persistent_skills must be a list of skill names")
     if not all(Draft202012Validator(SCHEMA["$defs"]["identifier"]).is_valid(k) for k in skills):
         parser.error("Invalid skill name")
-    if args.login:
+    if args.ensure_login and credentials(HOME, endpoint):
+        return
+    if args.login or args.ensure_login:
         with httpx.Client(timeout=10, trust_env=False) as client:
             pair(HOME, endpoint, client)
         return
@@ -132,10 +137,17 @@ def main():
     if not device:
         parser.error("请先运行 collect.py --login 绑定当前服务端账号")
     state = HOME / (device["account"] + ".db")
-    if args.check or args.status:
+    if args.check or args.status or args.wait_ready:
         check_device(endpoint, device)
         print("设备授权有效")
-        if args.status:
+        if args.wait_ready:
+            for _ in range(15):
+                if state.exists():
+                    break
+                time.sleep(1)
+            else:
+                raise SystemExit(f"Queue not initialized. Check {HOME / 'collector.log'}")
+        if args.status or args.wait_ready:
             if not state.exists():
                 print("Not initialized")
                 return

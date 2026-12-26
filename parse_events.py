@@ -5,7 +5,7 @@ import hmac
 import re
 import shlex
 import uuid
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from quality import evaluate, observe
 
@@ -28,6 +28,18 @@ def command_paths(command):
     # Accept simple reads only. Preserve Windows backslashes and quoted spaces.
     try:
         args = shlex.split(command, posix=False)
+        # Codex may log the shell invocation instead of the inner read.
+        if args and PureWindowsPath(args[0].strip("\"'")).name.lower() in (
+            "powershell", "powershell.exe", "pwsh", "pwsh.exe"
+        ):
+            i = 1
+            while i < len(args) and args[i].lower() in ("-noprofile", "-noninteractive", "-nologo"):
+                i += 1
+            if i >= len(args) or args[i].lower() not in ("-command", "-c"):
+                return
+            args = args[i + 1:]
+            if len(args) == 1 and args[0][0] in ("'", '"'):
+                args = shlex.split(args[0][1:-1], posix=False)
     except ValueError:
         return
     if not args or args[0].lower() not in ("cat", "get-content", "gc", "type"):

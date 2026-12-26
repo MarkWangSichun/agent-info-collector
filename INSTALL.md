@@ -1,8 +1,18 @@
 # 通过 Agent 安装 SkillScope 采集器
 
-适用于 macOS 上的 Codex Desktop。其他能运行终端命令的 Agent 也可执行安装。Windows 安装暂未适配账号版。
+适用于 macOS 和原生 Windows 上的 Codex Desktop。Windows 请使用 PowerShell，在当前用户下执行。
 
-1. 确认系统为 macOS，具备 Git 和 uv 或 Python 3.13。使用当前用户权限。将仓库保留在固定位置，不要在临时目录启动后台任务。
+1. 确认系统和安装目录，具备 Git 和 uv 或 Python 3.13。使用当前用户权限。将仓库保留在固定位置，不要在临时目录启动后台任务。
+
+   Windows 使用以下命令。
+
+   ```powershell
+   git clone https://github.com/MarkWangSichun/agent-info-collector.git "$env:LOCALAPPDATA\agent-info-collector"
+   Set-Location -LiteralPath "$env:LOCALAPPDATA\agent-info-collector"
+   if (!(Test-Path config.json)) { Copy-Item config.example.json config.json }
+   ```
+
+   macOS 使用以下命令。
 
    ```sh
    git clone https://github.com/MarkWangSichun/agent-info-collector.git "$HOME/.local/share/agent-info-collector"
@@ -10,7 +20,15 @@
    (umask 077 && cp -n config.example.json config.json)
    ```
 
-   首次安装时，请向用户确认可信的 HTTPS 上报地址（路径为 `/api/v1/events`），将其填入本地 `config.json` 的 `endpoint`。按需配置 `skills` 和 `persistent_skills`，不统计 Skill 时分别填写 `{}` 和 `[]`。未确认地址时暂停安装，不要向示例域名发送数据。已有配置请保留，切换服务端后使用 `bash install.sh --login`。
+   首次安装时，请向用户确认可信的 HTTPS 上报地址（路径为 `/api/v1/events`），将其填入本地 `config.json` 的 `endpoint`。按需配置 `skills` 和 `persistent_skills`，不统计 Skill 时分别填写 `{}` 和 `[]`。未确认地址时暂停安装，不要向示例域名发送数据。已有配置请保留，将 JSON 保存为 UTF-8。切换账号、切换服务端或授权失效时，Windows 在安装命令末尾追加 `-Login`，macOS 追加 `--login`。
+
+   Windows 安装命令（仅对本次进程指定执行策略）。
+
+   ```powershell
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+   ```
+
+   macOS 安装命令。
 
    ```sh
    bash install.sh

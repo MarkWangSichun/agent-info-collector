@@ -1,10 +1,29 @@
-# Codex Desktop 采集器（macOS）
+# Codex Desktop 采集器（macOS / Windows）
 
-每 15 秒读取本机 ~/.codex/sessions 下的 Codex Desktop 日志，覆盖本机所有项目，通过 HTTPS 向指定服务端 上报统计。无需修改 Codex 或 Skill。Windows 安装暂未适配账号版。
+每 15 秒读取本机 ~/.codex/sessions 下的 Codex Desktop 日志，覆盖本机所有项目，通过 HTTPS 向指定服务端上报统计。无需修改 Codex 或 Skill。
 
 ## 安装和账号管理
 
 需有支持设备配对的 SkillScope 服务端。可使用 [Agent 安装指南](INSTALL.md)，或准备 uv 或 Python 3.13，在固定的仓库目录运行以下命令。
+
+### Windows
+
+使用当前用户的 PowerShell，仓库建议放在 `%LOCALAPPDATA%\agent-info-collector`。首次运行生成配置并暂停，编辑 `config.json` 后重新运行第一条命令。路径可以使用正斜杠，例如 `C:/Users/Alice/skills/example-skill`。
+
+```powershell
+# 安装或更新，首次配对后立即启动并检查队列
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+# 查看授权和队列
+.\.venv\Scripts\python.exe collect.py --status
+# 切换账号或授权失效后重新登录
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Login
+# 停止并取消登录自启，保留配置、凭证和队列
+.\.venv\Scripts\python.exe agent.py remove
+```
+
+脚本仅为当前 PowerShell 进程指定执行策略。首次安装在浏览器核对配对码并授权。安装程序通过任务计划程序在当前用户登录后运行 `pythonw.exe`，任务名为 `local.skill-collector-<用户 SID>`。日志和凭证分别位于 `%USERPROFILE%\.codex\skill-collector` 下的 `collector.log` 和 `device.json`。若任务启动失败，查看任务计划程序的上次运行结果和日志。使用原生 Windows 环境，WSL 内的会话目录不在默认采集范围内。
+
+### macOS
 
 ```sh
 cd agent-info-collector
@@ -29,7 +48,9 @@ bash install.sh --login
 .venv/bin/python agent.py remove
 ```
 
-看板右上角点击用户名可撤销该账号的全部采集器授权。退出网页仅结束浏览器会话。设备授权有效期为 365 天，失效后服务端拒绝上报，待传数据保留。设备凭证保存在仅当前用户可读写的 ~/.codex/skill-collector/device.json。后台日志位于 ~/Library/Logs/local.skill-collector.log。
+### 授权管理
+
+看板右上角点击用户名可撤销该账号的全部采集器授权。退出网页仅结束浏览器会话。设备授权有效期为 365 天，失效后服务端拒绝上报，待传数据保留。设备凭证保存在仅当前用户可读写的 ~/.codex/skill-collector/device.json。macOS 后台日志位于 ~/Library/Logs/local.skill-collector.log。
 
 ## 配置
 
