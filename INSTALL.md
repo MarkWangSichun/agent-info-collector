@@ -5,8 +5,8 @@
 1. 确认系统为 macOS，具备 Git 和 uv 或 Python 3.13。使用当前用户权限。将仓库保留在固定位置，不要在临时目录启动后台任务。
 
    ```sh
-   git clone https://github.com/MarkWangSichun/skillscope-collector.git "$HOME/.local/share/skillscope-collector"
-   cd "$HOME/.local/share/skillscope-collector"
+   git clone https://github.com/MarkWangSichun/agent-info-collector.git "$HOME/.local/share/agent-info-collector"
+   cd "$HOME/.local/share/agent-info-collector"
    (umask 077 && cp -n config.example.json config.json)
    ```
 

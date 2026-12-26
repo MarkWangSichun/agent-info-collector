@@ -7,7 +7,7 @@
 需有支持设备配对的 SkillScope 服务端。可使用 [Agent 安装指南](INSTALL.md)，或准备 uv 或 Python 3.13，在固定的仓库目录运行以下命令。
 
 ```sh
-cd skillscope-collector
+cd agent-info-collector
 # 仅首次安装时创建配置
 (umask 077 && cp -n config.example.json config.json)
 # 编辑 config.json，填写可信服务端的完整 HTTPS 上报地址和要统计的 Skill
