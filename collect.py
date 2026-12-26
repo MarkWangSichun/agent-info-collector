@@ -5,12 +5,16 @@ import logging
 import os
 import secrets
 import sqlite3
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
+from threading import Condition
 from urllib.parse import urlsplit
 
 import httpx
+from watchdog.events import FileSystemEventHandler
+from watchdog.observers import Observer
 from account import check_device, credentials, pair
 from jsonschema import Draft202012Validator
 from parse_events import anonymous, parse
@@ -39,9 +43,9 @@ def database(path, since=0):
     return db
 
 
-def scan(db, sessions, skills, persistent=()):
+def scan(db, sessions, skills, persistent=(), paths=None):
     secret, since = db.execute("SELECT * FROM identity").fetchone()
-    for path in sessions.rglob("*.jsonl"):
+    for path in sessions.rglob("*.jsonl") if paths is None else paths:
         try:
             stat = path.stat()
             if stat.st_mtime < since or path.is_symlink():
@@ -98,7 +102,78 @@ def deliver(db, client, endpoint):
                 delay = min(3600, 15 * 2 ** min(attempts, 8))
                 db.execute("UPDATE queue SET attempts=attempts+1,due=? WHERE id=?", (time.time()+delay, key))
                 logger.warning("Upload paused, HTTP %d", code)
-                break
+                return None
+    return True
+
+
+class SessionChanges(FileSystemEventHandler):
+    def __init__(self):
+        self.condition = Condition()
+        self.paths = set()
+
+    def start(self, sessions):
+        self.observer = Observer()
+        self.observer.schedule(self, str(sessions), recursive=True)
+        self.observer.start()
+
+    def close(self):
+        self.observer.stop()
+        self.observer.join()
+
+    def on_any_event(self, event):
+        if event.event_type not in ("created", "modified", "moved"):
+            return
+        path = Path(event.dest_path or event.src_path)
+        if event.is_directory or path.suffix != ".jsonl":
+            return
+        with self.condition:
+            self.paths.add(path)
+            self.condition.notify()
+
+    def wait(self, timeout, batch_seconds=1):
+        with self.condition:
+            if not self.condition.wait_for(lambda: bool(self.paths), timeout):
+                return set()
+        # A fixed window keeps continuous writes from postponing collection.
+        time.sleep(batch_seconds)
+        with self.condition:
+            paths, self.paths = self.paths, set()
+            return paths
+
+
+def watch_sessions(sessions):
+    if sys.platform == "darwin":
+        from mac_sessions import MacSessions
+        return MacSessions(sessions)
+
+    changes = SessionChanges()
+    changes.start(sessions)
+    return changes
+
+
+def run(db, client, endpoint, device, sessions, skills, persistent):
+    sessions.mkdir(parents=True, exist_ok=True)
+    changes = watch_sessions(sessions)
+    try:
+        # Subscribe before catching up so writes during startup are queued.
+        paths = None
+        resume = 0
+        while credentials(HOME, endpoint) == device:
+            if paths is None or paths:
+                scan(db, sessions, skills, persistent, paths)
+            if time.time() >= resume:
+                result = deliver(db, client, endpoint)
+                if result is False:
+                    while credentials(HOME, endpoint) == device:
+                        time.sleep(30)
+                    return
+                # Pause the whole queue briefly on transport or server errors.
+                resume = time.time() + 15 if result is None else 0
+            due = db.execute("SELECT min(due) FROM queue WHERE rejected IS NULL").fetchone()[0]
+            timeout = None if due is None else max(0, max(resume, due) - time.time())
+            paths = changes.wait(timeout)
+    finally:
+        changes.close()
 
 
 def main():
@@ -160,18 +235,13 @@ def main():
     headers = {"Content-Type": "application/json", "Authorization": "Bearer " + device["token"]}
     db = database(state, device.get("since", 0))
     with httpx.Client(headers=headers, timeout=8, trust_env=False) as client:
-        while credentials(HOME, endpoint) == device:
-            scan(db, Path.home() / ".codex/sessions", skills, persistent)
+        sessions = Path.home() / ".codex/sessions"
+        if args.once:
+            scan(db, sessions, skills, persistent)
             if deliver(db, client, endpoint) is False:
-                if args.once:
-                    raise SystemExit("重新授权后再上传")
-                # Wait for reauthorization without scanning new logs.
-                while credentials(HOME, endpoint) == device:
-                    time.sleep(30)
-                return
-            if args.once:
-                return
-            time.sleep(max(5, config.get("interval", 15)))
+                raise SystemExit("重新授权后再上传")
+            return
+        run(db, client, endpoint, device, sessions, skills, persistent)
 
 
 if __name__ == "__main__":

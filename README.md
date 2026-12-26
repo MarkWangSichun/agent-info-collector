@@ -1,6 +1,6 @@
 # Codex Desktop 采集器（macOS / Windows）
 
-每 15 秒读取本机 ~/.codex/sessions 下的 Codex Desktop 日志，覆盖本机所有项目，通过 HTTPS 向指定服务端上报统计。无需修改 Codex 或 Skill。
+启动时补扫一次本机 `~/.codex/sessions`，之后监听所有项目的 Codex 会话日志。新建、写入或移入 JSONL 文件时，合并 1 秒内的变化，只增量读取受影响的文件。对话中的工具调用等日志写入也会触发采集。空闲时不轮询日志，有待发送或重试的统计事件时仍会通过 HTTPS 上报。旧配置中的 `interval` 已停用。无需修改 Codex 或 Skill。
 
 ## 安装和账号管理
 

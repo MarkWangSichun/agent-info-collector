@@ -299,3 +299,86 @@ def test_powershell_wrapper():
     assert list(command_paths("powershell.exe -c " + read)) == [path]
     assert not list(command_paths(shell + f'"{read} | Out-Null"'))
     assert not list(command_paths('echo ' + read))
+
+
+def test_session_notifications(tmp_path):
+    from collect import Observer, SessionChanges
+
+    changes = SessionChanges()
+    observer = Observer()
+    observer.schedule(changes, str(tmp_path), recursive=True)
+    observer.start()
+    try:
+        (tmp_path / "ignored.txt").write_text("ignored")
+        assert not changes.wait(0.3, 0)
+        folder = tmp_path / "new-day"
+        folder.mkdir()
+        path = folder / "rollout.jsonl"
+        path.write_text("first\n")
+        assert changes.wait(5, 0.2) == {path}
+        with path.open("a") as stream:
+            stream.write("second\n")
+        assert changes.wait(5, 0.2) == {path}
+        assert not changes.wait(0.4, 0)
+    finally:
+        observer.stop()
+        observer.join()
+
+
+def test_changed_files_only(log):
+    db = database(":memory:")
+    other = log.with_name("other.jsonl")
+    other.write_bytes(log.read_bytes())
+    scan(db, log.parent, {}, paths={log})
+    assert db.execute("SELECT count(*) FROM files").fetchone() == (1,)
+    scan(db, log.parent, {}, paths={other})
+    assert db.execute("SELECT count(*) FROM files").fetchone() == (2,)
+
+
+def test_idle_retries_without_rescanning(tmp_path, monkeypatch):
+    import collect
+    from unittest.mock import Mock
+
+    db = database(":memory:")
+    db.execute("INSERT INTO queue(id,body) VALUES ('one','{}')")
+    now = [100]
+    waits = []
+    codes = iter([503, 200])
+    scan_once = Mock()
+
+    def wait(self, timeout):
+        waits.append(timeout)
+        if timeout is not None:
+            now[0] += timeout
+        return set()
+
+    monkeypatch.setattr(collect, "scan", scan_once)
+    monkeypatch.setattr(collect, "time", Mock(time=lambda: now[0]))
+    monkeypatch.setattr(collect, "credentials", lambda *_: len(waits) < 2)
+    monkeypatch.setattr(collect, "watch_sessions", lambda _: Mock(wait=lambda timeout: wait(None, timeout)))
+    transport = httpx.MockTransport(lambda request: httpx.Response(next(codes)))
+    with httpx.Client(transport=transport) as client:
+        collect.run(db, client, "https://example.org", True, tmp_path, {}, [])
+    assert waits == [15, None]
+    scan_once.assert_called_once()
+    assert db.execute("SELECT count(*) FROM queue").fetchone() == (0,)
+
+
+def test_open_session_writes(tmp_path):
+    from collect import watch_sessions
+
+    path = tmp_path / "session.jsonl"
+    with path.open("w") as stream:
+        watcher = watch_sessions(tmp_path)
+        try:
+            for _ in range(2):
+                stream.write("line\n")
+                stream.flush()
+                assert path in watcher.wait(3, 0.05)
+            folder = tmp_path / "tomorrow"
+            folder.mkdir()
+            new = folder / "new.jsonl"
+            new.write_text("first\n")
+            assert new in watcher.wait(3, 0.1)
+        finally:
+            watcher.close()
