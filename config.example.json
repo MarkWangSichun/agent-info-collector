@@ -1,0 +1,6 @@
+{
+  "endpoint": "https://nas.example.com/api/v1/events",
+  "skills": {"example-skill": "~/.codex/skills/example-skill"},
+  "persistent_skills": ["example-skill"],
+  "interval": 15
+}
