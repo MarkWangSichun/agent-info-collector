@@ -109,7 +109,7 @@
           "$ref": "#/$defs/identifier"
         },
         "reasoning_effort": {
-          "enum": ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+          "$ref": "#/$defs/identifier"
         },
         "skill_signals": {
           "type": "array",

@@ -149,9 +149,7 @@ def parse(row, state, secret, skills, persistent=()):
         if effort is None:
             settings = (p.get("collaboration_mode") or {}).get("settings") or {}
             effort = settings.get("reasoning_effort")
-        state["reasoning_effort"] = effort if effort in (
-            "none", "minimal", "low", "medium", "high", "xhigh", "max"
-        ) else None
+        state["reasoning_effort"] = effort if isinstance(effort, str) else None
         if p.get("cwd"):
             state["project_id"] = anonymous(secret, "project", p["cwd"])
             turn["project"] = state["project_id"]

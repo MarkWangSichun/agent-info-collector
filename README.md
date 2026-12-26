@@ -56,7 +56,7 @@ bash install.sh --login
 
 未配置时，安装脚本会生成 config.json 并暂停，已有文件不会被覆盖。请勿提交本机配置。endpoint 指向指定服务端 的 /api/v1/events，切换服务端需重新授权。账号由设备授权决定，无需填写用户代号。修改配置后重新运行安装脚本。
 
-skills 为名称与目录映射，相对路径以采集器仓库根目录为基准，示例使用 ~/.codex/skills/example-skill。persistent_skills 控制跨轮沿用的名称，省略时仅在配置了一个 Skill 时默认沿用，设为 [] 可关闭。模型与推理强度取自 turn_context，缺失或无法识别的强度不上传。
+skills 为名称与目录映射，相对路径以采集器仓库根目录为基准，示例使用 ~/.codex/skills/example-skill。persistent_skills 控制跨轮沿用的名称，省略时仅在配置了一个 Skill 时默认沿用，设为 [] 可关闭。模型与推理强度取自 turn_context，按原值上传 1 至 128 位标识符，允许英文字母、数字和 `_.:+-`。缺失或格式无效时省略对应字段。
 
 ## 数据边界
 

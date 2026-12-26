@@ -90,7 +90,10 @@ def test_effort_per_turn(log):
     db = database(":memory:")
     with log.open("a") as f:
         for i, context in enumerate([
-            None, dict(model="next", effort="private"),
+            None, dict(model="next", effort="invalid value"),
+            dict(model="next", effort="ultra"),
+            dict(model="next", effort=123),
+            dict(model="next", effort="a" * 129),
             dict(model="next", collaboration_mode={"settings": {"reasoning_effort": "xhigh"}}),
             dict(model="next", effort="none", reasoning_effort="high"),
         ]):
@@ -101,7 +104,7 @@ def test_effort_per_turn(log):
     scan(db, log.parent, {})
     events = [json.loads(row[0]) for row in db.execute("SELECT body FROM queue ORDER BY rowid")]
     turns = [e["metadata"] for e in events if e["event_type"] == "turn.completed"]
-    assert [t.get("reasoning_effort") for t in turns] == ["high", None, None, "xhigh", "none"]
+    assert [t.get("reasoning_effort") for t in turns] == ["high", None, None, "ultra", None, None, "xhigh", "none"]
     assert "model" not in turns[1]
 
 
